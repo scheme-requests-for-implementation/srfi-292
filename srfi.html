@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+SPDX-FileCopyrightText: 2026 Artyom Bologov
+SPDX-License-Identifier: MIT
+-->
+  <head>
+    <meta charset="utf-8">
+    <title>SRFI ###: Lame, a Line and Block Syntax for Scheme</title>
+    <link href="/favicon.png" rel="icon" sizes="192x192" type="image/png">
+    <link rel="stylesheet" href="https://srfi.schemers.org/srfi.css" type="text/css">
+    <meta name="viewport" content="width=device-width, initial-scale=1"></head>
+  <body>
+    <h1><a href="https://srfi.schemers.org/"><img class="srfi-logo" src="https://srfi.schemers.org/srfi-logo.svg" alt="SRFI surfboard logo" /></a>###: Lame, a Line and Block Syntax for Scheme</h1>
+
+<p>by Artyom Bologov</p>
+
+<h2 id="status">Status</h2>
+
+<p style="color: red;">For editor's use only.  Please do not edit this section.</p>
+
+<p>??? the draft/final/withdrawn status of the SRFI, information on how
+to subscribe to its mailing list, and important dates in its history.
+The editor will add this section.</p>
+
+<h2 id="abstract">Abstract</h2>
+
+<p>
+  Scheme has a story of alternative syntaxes, with at least 4 SRFIs for them.
+  This SRFI, <a href="https://xkcd.com/927">ironically</a>, is another one.
+  It stems from the dissatisfaction with indentation-based syntaxes suggested by most other SRFIs.
+  These are hard to edit IDE-less and in line-oriented environments.
+  A permissive and line-based syntax for Scheme is necessary for such circumstances.
+  Lame is such a syntax.
+</p>
+
+<h2 id="issues">Issues</h2>
+
+<p>??? Optional section that may point out things to be resolved.  This
+will not appear in the final SRFI.</p>
+
+<h2 id="rationale">Rationale</h2>
+
+<p>
+  There are numerous alternative syntax SRFIs (purely in the order of creation:)
+</p>
+
+<ul>
+  <li> <a href="https://srfi.schemers.org/srfi-49/srfi-49.html">SRFI 49: I-expressions</a>: indentation-sensitive, minimal, allows s-expressions
+  <li> <a href="https://srfi.schemers.org/srfi-105/srfi-105.html">SRFI 105: Curly-infix-expressions</a>: expression-specific, local, infix, does not allow s-expressions
+  <li> <a href="https://srfi.schemers.org/srfi-110/srfi-110.html">SRFI 110: Sweet-expressions (t-expressions)</a>: indentation-sensitive, partially C-like, special infix operators, allows s-expressions
+  <li> <a href="https://srfi.schemers.org/srfi-119/srfi-119.html">SRFI 119: wisp: simpler indentation-sensitive scheme</a>: indentation-sensitive, special infix operators, allows s-expressions
+</ul>
+
+<p>
+  <a href="https://srfi.schemers.org/srfi-110/srfi-110.html#comparisons">SRFI 110, in particular, makes a review of many other syntaxes</a>:
+</p>
+
+<dl>
+  <dt> M-expressions
+  <dd> Infix, mathematical, backwards (or, rather, forward?) incompatible
+  <dt> Honu
+  <dd> C-style, block-based, complex operator precedence, does not allow s-expressions
+  <dt> <a href="https://per.bothner.com/blog/2010/Q2-extensible-syntax">Q2</a>
+  <dd> Indentation-sensitive, peculiar notion of blocks / tuples, special cases for Scheme built-in forms
+  <dt> <a href="http://shriram.github.com/p4p">P4P</a>
+  <dd> Indentation-sensitive-ish, prefix, special-casing
+  <dt> Z
+  <dd> Indentation-sensitive, space is composition. SRFI 110 authors’ discussion of it include a point that saliently applies to SRFI 110 itself: “Edits in one line could quietly change the meaning of other lines, in non-obvious ways. If you edit a line with children, you have to make sure that the lines that follow are moved as well.”
+  <dt> <a href="https://code.google.com/archive/p/genyris/">Genyris</a>
+  <dd> Indentation-sensitive, OOP language with methods, special-case operators to constrain indentation
+  <dt> <a href="https://en.wikipedia.org/wiki/Dylan_(programming_language)">Dylan</a> (not a Scheme, but worth including)
+  <dd> Block-based—explicit “end” to end a block; special-case blocks
+</dl>
+
+<p>
+  Indentation-sensitive syntaxes are all the rage it seems.
+  However, these are inconvenient to edit and refactor.
+  Copy-pasting a block of code into a new context means (de)indenting every line to match surrounding indentation.
+  Editing in non-monospace environments is hard due to smaller space size there.
+  Expressing complex blocks of code—like nested <code>let</code> bindings—quickly bloats the code.
+</p>
+
+<p>
+  Lame tries to solve the editing and reading problems by introducing a block- and line-based syntax.
+  It draws inspiration from Lua and Wisp (the non-indentation parts, at least.)
+  The focus is on simplicity and editability in <a href="https://en.wikipedia.org/wiki/Ed_(text_editor)">constrained environments like ed(1)</a> and Notepad-like editors.
+  It is not indentation-sensitive, but is <em>newline-sensitive</em>.
+  Thus it’s line- and block-based.
+  However, the syntax allows writing macros as it’s merely a façade for s-expressions.
+</p>
+
+<p>
+  A sample of the resulting syntax (indentation added purely for readability:)
+</p>
+
+<pre>
+define (factorial n):
+  if zero? n:
+   1
+  but:
+   let n-1 - n 1
+   * n : factorial n-1 !
+</pre>
+
+<p>
+  There is a number of observations that underlie Lame in its current form:
+</p>
+
+<ol>
+  <li> Procedure applications / calls and macro uses are occupying most of lines in Scheme files.
+    (That’s why e.g. Wisp defaults to converting every non-period-prefixed line to an “application.”)
+  <li> The lines that are not “applications” most often contain just a single literal on them.
+  <li> Most Scheme macros can be roughly split into three groups:
+    <ol>
+      <li> Binding macros, akin to <code>let</code>, <code>parameterize</code>.
+        <ol>
+          <li> <code>let</code> and its direct derivatives are most prevalent, with all the other binding macros being extremely rare.
+        </ol>
+      <li> “Block” macros, like <code>with-*</code> macros.
+        These tend to have some preamble (quite simple in most cases, consisting of a couple of forms) and body.
+      <li> “Cond” macros, consisting of an (optional) preamble and a number of homogenous clauses. Examples are <code>case</code> and <code>match</code>.
+    </ol>
+  <li> Really deep nesting is rare in Scheme codebases, due to focus on composition of smaller procedures.
+  <li> Many procedures have a single argument, so the code often looks like <code>(one (two (three arg arg arg)))</code>.
+    (Of course, there are significant exceptions to that observation.
+    But it’s valuable nonetheless.)
+</ol>
+
+<h2 id="specification">Specification</h2>
+
+<p>
+  Lame is centered around lines and blocks.
+  Not indentation—indentation is not significant in Lame.
+</p>
+
+<h2 id="spec--lines">Lines</h2>
+
+<p>
+  Lines are just that: individual lines of source code:
+</p>
+
+<pre>
+1 ;; a line with a single constant
+display "Hello!" ;; a line with a procedure application
+(newline) ;; a line with a zero-argument procedure application
+let final-key string-trim key char-whitespace? ;; a let-binding line
+let (quot rem) truncate/ 1 2 ;; let-binding multiple values
+string-copy str : + 1 idx ;; A line with inline colon
+x y z ;; Unindented line
+    x y z ;; Indented line, equivalent to above
+</pre>
+
+<p>
+  These highlight a set of important points:
+</p>
+
+<ul>
+  <li> A single atom or s-expression on a line stands for itself.
+  <li> Procedure application is space-separated non-parenthesized list of expressions.
+    <ul><li>Zero-argument procedures can be wrapped in parentheses for disambiguation</ul>
+  <li> There’s only two special types of lines—<code>let</code> and <code>letrec</code> bindings.
+    These stretch until the end of the enclosing block.
+    Sequences of <code>let</code> lines are essentially
+    <a href="https://standards.scheme.org/r7rs-html5/index.html#let*">let*</a>
+    (when binding to single values)
+    or <a href="https://standards.scheme.org/r7rs-html5/index.html#let*">let-values*</a> (when binding to lists.)
+    Subsequent <code>letrec</code> lines compound to a single <a href="https://standards.scheme.org/r7rs-html5/index.html#letrec*">letrec*</a> from vanilla Scheme.
+  <li> Inline colon can be used to remove many parentheses, like in Wisp.
+  <li> The line is self-contained.
+    It cannot spread into multiple lines through any means (except maybe through <a href="#spec--sexp">literal s-expressions</a>.)
+    This is what blocks are for.
+</ul>
+
+<h2 id="spec--blocks">Blocks</h2>
+
+<p>
+  Blocks are multiline expressions opened by a line with a trailing <code>then</code> keyword or an <code>:</code> operator.
+  And closed by a special keyword <code>end</code>, period (<code>.</code>) inline operator, or (<code>!</code>) exclamation operator to close all outstanding blocks.
+  Newlines are significant, unlike indentation: a newline should follow the opening colon, and every line between the opening and closing lines is self-contained.
+</p>
+
+<pre>
+when : zero? : imag-part number then
+  display "Must be real (but no promises)"
+  (newline) .
+begin:
+  set! a +
+  a 1 2 3
+end
++ 1:
+  2
+  3
+end
+if string-suffix? str ":" then
+  'must-be-a-block
+but if string-suffix? str "end" then
+  'likely-a-block-terminator
+but then
+  'probably-just-a-line
+end
+let displayln lambda [x]:
+  display x
+  (newline)
+end
+define (slurp-forms str):
+ guard [err [(read-error? err) #f]]:
+  call-with-port (open-input-string str):
+   lambda [p]:
+    do [form (read p) (read p)] [acc '() (cons form acc)]:
+     until eof-object? form finally reverse! acc !
+</pre>
+
+<p>
+  Some takeaways from the above snippet:
+</p>
+
+<ul>
+<li> Any Scheme form can be turned into a block, which is essentially the same as parentheses wrapping.
+  In other words, <code>something something:</code> is the same as <code>(something something</code> while <code>end</code> is equivalent to <code>)</code>.
+  While this might seem inconvenient and bulky, the need for blocks is rare enough due to prevalence of line-like expressions in Scheme.
+  This can additionally be remediated with using let-bindings which the author of this SRFI considers a good style anyway.
+<li> The block conversion can be used to simulate the multiple-argument indentation from T-expressions or Wisp.
+  However repulsing that might look.
+<li> Blocks can be <code>let</code>-bound like lines.
+<li> Periods and exclamations can be used to close blocks without the need for verbose <code>end</code>-s.
+</ul>
+
+<h3 id="spec--blocks-special">Special Blocks</h3>
+
+<p>
+  There’s only two special blocks in Lame: <code>if-but</code> chain and <code>do</code> spelled-out iteration.
+  While <code>do</code> is not strictly necessary, it’s added for convenience and readability.
+  And because <a href="https://standards.scheme.org/r7rs-html5/index.html#4.2.4">named let</a> has too many parentheses to be usefully block-ified.
+  (One can already see the syntactic insufficiency of this SRFI for some complex code.)
+</p>
+
+<h4 id="spec--blocks-special-if">If-but Blocks</h3>
+
+<p>
+  If-but chain starts with an <code>if</code>, condition, and a <code>then</code> (replaceable with a <code>:</code>) starting a new block.
+  Following that, there are multiple lines.
+  The block ends with a (mandatory) <code>but</code>.
+  Before it, any number of <code>but if</code> clauses can exist.
+  In case there’s a <code>but if</code>, the syntax is the same as <code>if</code> clause: condition and a <code>then</code>.
+  This chain continues until a standalone <code>but then</code> on its own line.
+  The last <code>but</code> block ends with an <code>end</code> and wraps up the matching <code>if</code>.
+</p>
+
+<p>
+  Conditions in <code>if</code> and <code>but if</code> branches work the same way as standalone lines (despite being inline.)
+  In other words, they are wrapped in parentheses—when multi-form, or not—when there’s only a single form.
+</p>
+
+<p>
+  The name <code>but</code> is chosen for disambiguation with
+  <a href="https://standards.scheme.org/r7rs-html5/index.html#else">else clause</a> in
+  <a href="https://standards.scheme.org/r7rs-html5/index.html#cond">cond</a> or
+  <a href="https://standards.scheme.org/r7rs-html5/index.html#case">case</a>.
+  And to provoke a slight “but what if” pondering in the programmer.
+  And to be a but of a joke.
+</p>
+
+<p>
+  In contrast to <code>but</code>, <code>if</code> block does not need renaming.
+  Because the <a href="https://standards.scheme.org/r7rs-html5/index.html#if">eponymous Scheme form</a>
+  is too hard to use properly in Lame.
+</p>
+
+<p>
+  Some examples of an if-but blocks from author’s own Lame libraries:
+</p>
+
+<pre>
+if end? then
+ '()
+but then
+ cons form : slurp p
+end
+
+if string-contains type "?":
+ #f
+but if suffix? "double" type:
+ 'real?
+but if or (suffix? "int256" type) (suffix? "int" type) (suffix? "long" type):
+ 'integer?
+but if suffix? "string" type:
+ 'string?
+but if or (suffix? "Bool" type) (suffix? "true" type):
+ 'boolean?
+but if string-contains type "Vector":
+ 'vector?
+but:
+ #f
+end
+</pre>
+
+<h4 id="spec--blocks-special-do">do Blocks</h3>
+
+<p>
+  Another special block of Lame is <code>do</code> block.
+  Remediating the complex and somewhat unintuitive syntax of the
+  <a href="https://standards.scheme.org/r7rs-html5/index.html#do">eponymous standard syntax</a>.
+  It is opened with a <code>do</code> keyword, followed by a list of binding lists on the same line and a block-opening <code>then</code> / <code>:</code>.
+  Binding lists are not wrapped in an additional pair of parentheses for the virtue of being restricted to one line.
+</p>
+
+<p>
+  The next line after the opening <code>do</code> line should be an until-finally line.
+  It consists of <code>until</code> keyword followed by the condition, which is followed by (mandatory) <code>finally</code> followed by the form producing the return value.
+  Condition after <code>until</code> behaves as a separate line wrapping-wise, and much like <code>if</code> conditions.
+  Same for the return after <code>finally</code>—it behaves like a line.
+</p>
+
+<p>
+  until-finally line is followed by a (possibly empty) set of command lines to execute on each iteration.
+  And a block-terminating <code>end</code>.
+</p>
+
+<p>
+  The choice of <code>until</code> and <code>finally</code> is arbitrary yet intuitive.
+  The shadowing of the standard <code>do</code> is negligible in its effect, because expressing standard <code>do</code> in Lame would be awfully laborious.
+</p>
+
+<p>
+  Author realizes that the same amount labor might be required to express other forms using double parentheses.
+  The motivation for special-casing only these blocks is that they cover most of one’s programming practice.
+  With most other problematic syntaxes being too rare to need special handling.
+</p>
+
+<p>
+  Some examples of a <code>do</code> block:
+</p>
+
+<pre>
+do [form (read p) (read p)] [acc '() (cons form acc)]:
+   until eof-object? form finally reverse! acc !
+do [methods (cdr (assoc 'methods json))] [idx 0 (+ 1 idx)] then
+   until >= idx (vector-length methods) finally #f
+  write (generate-method (vector-ref methods idx)) p
+  newline p
+end
+</pre>
+
+<h2 id="spec--operators">Operators</h2>
+
+<p>
+  There are several operators in Lame that mostly serve to role of abbreviating parentheses and otherwise verbose syntax:
+</p>
+
+<dl>
+  <dt> Inline colon <code> : </code>
+  <dd> Serves the same purpose as inline colon in Wisp, wrapping whatever follows (until the end of line) into a pair of parentheses.
+    Note that block colon from Wisp is not included for simplicity and line-orientation.
+  <dt> End-of-line colon
+  <dd> Starts the block. Synonymous to <code>then</code> keyword.
+  <dt> End-of-line period (<code>.\n</code>)
+  <dd> Terminates the innermost block. Synonymous to <code>end</code> keyword.
+  <dt> Start-of-line period
+  <dd> Interprets the rest of the line literally, without wrapping it into parentheses.
+    Same as Wisp period operator.
+  <dt> End-of-line exclamation (<code>!</code>)
+  <dd> Terminates all the blocks, essentially returning parsing to toplevel.
+</dl>
+
+<h2 id="spec--sexp">S-expressions</h2>
+
+<p>
+  Lame can include s-expressions, and these are not line-sensitive, so a form like this is interpreted as a single expression:
+</p>
+
+<pre>
+display (if (zero? num)
+            'zero
+            'non-zero) : current-output-port
+;; == (display (if (zero? num) 'zero 'non-zero) (current-output-port))
+</pre>
+
+<p>
+  This provides an escape hatch for the cases where multiline or complex expressions have to be expressed in Lame.
+</p>
+
+<h2 id="spec--escaping">Escaping</h2>
+
+<p>
+  Special pieces of Lame syntax (<code>end</code>, <code>:</code>, <code>!</code>) can be used as literals whenever prefixed by a backslash:
+</p>
+
+<pre>
+define (print-end-colon-cons):
+ display : quote : \end . \:
+end
+</pre>
+
+<h2 id="implementation">Implementation</h2>
+
+<p>??? explanation of how it meets the sample implementation
+requirement (see <a href="srfi-process.html">process</a>), and the
+code, if possible, or a link to it</p>
+
+<p>We use the phrase <dfn>sample implementation</dfn> instead of
+<dfn>reference implementation</dfn> because the latter implies that
+the implementation itself is the source of truth, whereas for SRFIs,
+the document is normative.</p>
+
+<a href="srfi-minus-???-sample.scm">Source for the sample implementation.</a>
+
+<h2 id="acknowledgements">Acknowledgements</h2>
+
+<p>??? credit where it is due.  For example, please consider
+acknowledging people on the SRFI mailing list who have contributed to
+the discussion.</p>
+
+<h2 id="copyright">Copyright</h2>
+<p>&copy; 2026 Artyom Bologov.</p>
+
+<p>
+  Permission is hereby granted, free of charge, to any person
+  obtaining a copy of this software and associated documentation files
+  (the "Software"), to deal in the Software without restriction,
+  including without limitation the rights to use, copy, modify, merge,
+  publish, distribute, sublicense, and/or sell copies of the Software,
+  and to permit persons to whom the Software is furnished to do so,
+  subject to the following conditions:</p>
+
+<p>
+  The above copyright notice and this permission notice (including the
+  next paragraph) shall be included in all copies or substantial
+  portions of the Software.</p>
+
+<p>
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+  BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+  ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+  CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.</p>
+
+  <hr>
+  <address>Editor: <a href="mailto:srfi-editors+at+srfi+dot+schemers+dot+org">Arthur A. Gleckler</a></address></body></html>
