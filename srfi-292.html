@@ -120,10 +120,10 @@ SPDX-License-Identifier: MIT
 </p>
 
 <pre>
-define (factorial n):
-  if zero? n:
+define (factorial n) :
+  if zero? n :
    1
-  but:
+  but :
    let n-1 - n 1
    * n : factorial n-1 !
 </pre>
@@ -166,12 +166,13 @@ define (factorial n):
 </p>
 
 <pre>
-1 ;; a line with a single constant
+. 1 ;; a line with a returned value
 display "Hello!" ;; a line with a procedure application
-(newline) ;; a line with a zero-argument procedure application
+newline ;; a line with a zero-argument procedure application
 let final-key string-trim key char-whitespace? ;; a let-binding line
 let (quot rem) truncate/ 1 2 ;; let-binding multiple values
 string-copy str : + 1 idx ;; A line with inline colon
+if (null? found-pairs) #f : cadar found-pairs ;; Inlined “block”
 x y z ;; Unindented line
     x y z ;; Indented line, equivalent to above
 </pre>
@@ -181,9 +182,8 @@ x y z ;; Unindented line
 </p>
 
 <ul>
-  <li> A single atom or s-expression on a line stands for itself.
   <li> Procedure application is space-separated non-parenthesized list of expressions.
-    <ul><li>Zero-argument procedures can be wrapped in parentheses for disambiguation.</ul>
+  <li> Value return must be prefixed by Wisp-like leading period.
   <li> There are only two special types of lines—<code>let</code> and <code>letrec</code> bindings.
     These stretch until the end of the enclosing block.
     Sequences of <code>let</code> lines are essentially
@@ -213,10 +213,12 @@ begin:
   set! a +
   a 1 2 3
 end
+
 + 1:
   2
   3
 end
+
 if string-suffix? str ":" then
   'must-be-a-block
 but if string-suffix? str "end" then
@@ -224,15 +226,17 @@ but if string-suffix? str "end" then
 but then
   'probably-just-a-line
 end
+
 let displayln lambda [x]:
   display x
   (newline)
 end
-define (slurp-forms str):
- guard [err [(read-error? err) #f]]:
-  call-with-port (open-input-string str):
-   lambda [p]:
-    do [form (read p) (read p)] [acc '() (cons form acc)]:
+
+define (slurp-forms str) :
+ guard [err [(read-error? err) #f]] :
+  call-with-port (open-input-string str) :
+   lambda [p] :
+    do [form (read p) (read p)] [acc '() (cons form acc)] :
      until eof-object? form finally reverse! acc !
 </pre>
 
@@ -303,19 +307,19 @@ but then
  cons form : slurp p
 end
 
-if string-contains type "?":
+if string-contains type "?" :
  #f
-but if suffix? "double" type:
+but if suffix? "double" type :
  'real?
-but if or (suffix? "int256" type) (suffix? "int" type) (suffix? "long" type):
+but if or (suffix? "int256" type) (suffix? "int" type) (suffix? "long" type) :
  'integer?
-but if suffix? "string" type:
+but if suffix? "string" type :
  'string?
-but if or (suffix? "Bool" type) (suffix? "true" type):
+but if or (suffix? "Bool" type) (suffix? "true" type) :
  'boolean?
-but if string-contains type "Vector":
+but if string-contains type "Vector" :
  'vector?
-but:
+but :
  #f
 end
 </pre>
@@ -358,7 +362,7 @@ end
 </p>
 
 <pre>
-do [form (read p) (read p)] [acc '() (cons form acc)]:
+do [form (read p) (read p)] [acc '() (cons form acc)] :
    until eof-object? form finally reverse! acc !
 do [methods (cdr (assoc 'methods json))] [idx 0 (+ 1 idx)] then
    until >= idx (vector-length methods) finally #f
@@ -370,7 +374,8 @@ end
 <h2 id="spec--operators">Operators</h2>
 
 <p>
-  There are several operators in Lame that mostly serve to role of abbreviating parentheses and otherwise verbose syntax:
+  There are several operators in Lame that mostly serve to role of abbreviating parentheses and otherwise verbose syntax.
+  All of these must have whitespace before / around them for non-ambiguous parsing.
 </p>
 
 <dl>
@@ -412,7 +417,7 @@ display (if (zero? num)
 </p>
 
 <pre>
-define (print-end-colon-cons):
+define (print-end-colon-cons) :
  display : quote : \end . \:
 end
 </pre>
@@ -423,9 +428,9 @@ end
 
 <h2 id="acknowledgements">Acknowledgements</h2>
 
-<p>??? credit where it is due.  For example, please consider
-acknowledging people on the SRFI mailing list who have contributed to
-the discussion.</p>
+<p>
+  Thanks to Per Bothner and Arne Babenhauserheide for their comments on syntax uniformity and suggestions for better syntax.
+</p>
 
 <h2 id="copyright">Copyright</h2>
 <p>&copy; 2026 Artyom Bologov.</p>
